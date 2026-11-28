@@ -1,5 +1,5 @@
 // Deterministic Pi RPC stand-in: real subprocess/I/O, no model or credentials.
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const emit = record => process.stdout.write(JSON.stringify(record) + "\n");
 const respond = (request, data) => emit({ type: "response", id: request.id, command: request.type, success: true, data });
@@ -38,6 +38,16 @@ function handle(request) {
       emit({ type: "agent_end", willRetry: true, messages: [] });
       emit({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 150, errorMessage: "rate limited" });
       pending = setTimeout(() => { emit({ type: "turn_start" }); finish("recovered"); }, 150);
+    } else if (task.startsWith("watch ")) {
+      emit({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "I will run the fixture tool." }], stopReason: "toolUse" } });
+      emit({ type: "tool_execution_start", toolCallId: "inspect", toolName: "bash", args: { command: "fixture tool" } });
+      emit({ type: "tool_execution_update", toolCallId: "inspect", toolName: "bash", partialResult: { content: [{ type: "text", text: "live progress" }] } });
+      const waitForRelease = () => {
+        if (!existsSync(join(process.cwd(), "release-worker"))) { pending = setTimeout(waitForRelease, 10); return; }
+        emit({ type: "tool_execution_end", toolCallId: "inspect", toolName: "bash", result: { content: [{ type: "text", text: "fixture tool completed" }] }, isError: false });
+        finish("The final answer.");
+      };
+      pending = setTimeout(waitForRelease, 10);
     } else if (task === "hang" || task === "no-response") {
       emit({ type: "tool_execution_start", toolCallId: "shell", toolName: "bash", args: { command: "long-running test" } });
       emit({ type: "tool_execution_update", toolCallId: "shell", toolName: "bash", partialResult: { content: [{ type: "text", text: "test is still running" }] } });

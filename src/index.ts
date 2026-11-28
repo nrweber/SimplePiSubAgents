@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { truncateHead, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { runSubagent, workerSpec, type Outcome } from "./subagent.ts";
+import { Transcript } from "./transcript.ts";
+import { taskSummary, viewTranscript } from "./viewer.ts";
 
 const START = "subagent_start";
 const RESULT = "subagent_result";
@@ -11,16 +13,35 @@ interface Job {
   controller: AbortController;
   done: Promise<void>;
   outcome?: Outcome;
+  inspection?: { transcript: Transcript; summary: string };
 }
 
 export default function subagentsExtension(pi: ExtensionAPI): void {
   if (process.env.PI_SUBAGENTS_WORKER === "1") return;
 
   const jobs = new Map<string, Job>();
+  const uiLifetime = new AbortController();
   let closed = false;
+
+  pi.on("session_start", (_event, ctx) => {
+    if (ctx.mode !== "tui") return;
+    pi.registerCommand("subagents", {
+      description: "View running and completed subagent transcripts",
+      async handler(_args, { ui }) {
+        const choices = [...jobs].flatMap(([id, { inspection }]) => inspection ? [{ id, ...inspection }] : []);
+        choices.sort((a, b) => Number(b.transcript.status === "running") - Number(a.transcript.status === "running"));
+        if (!choices.length) { ui.notify("No subagents in this session.", "info"); return; }
+        const labels = choices.map(({ id, summary, transcript }) => `[${transcript.status}] ${id.slice(0, 8)} · ${summary}`);
+        const selected = await ui.select("Select a subagent", labels, { signal: uiLifetime.signal });
+        const choice = selected === undefined ? undefined : choices[labels.indexOf(selected)];
+        if (choice && !closed) await viewTranscript(ui, choice.id, choice.transcript, uiLifetime.signal);
+      },
+    });
+  });
 
   pi.on("session_shutdown", async () => {
     closed = true;
+    uiLifetime.abort();
     const active = [...jobs.values()];
     jobs.clear();
     for (const job of active) job.controller.abort();
@@ -44,11 +65,14 @@ export default function subagentsExtension(pi: ExtensionAPI): void {
       const tools = pi.getActiveTools().filter(name => name !== START && name !== RESULT);
       const spec = workerSpec(ctx, tools);
       const controller = new AbortController();
+      const transcript = ctx.mode === "tui" ? new Transcript(task) : undefined;
       const job: Job = {
         controller,
-        done: runSubagent(spec, task, controller.signal).then(outcome => {
+        inspection: transcript && { transcript, summary: taskSummary(task) },
+        done: runSubagent(spec, task, controller.signal, transcript && (event => transcript.record(event))).then(outcome => {
           job.outcome = { ...outcome, text: bounded(outcome.text) };
           controller.abort(); // Wake any result calls that are waiting for this job.
+          if (!closed) transcript?.finish(outcome);
         }),
       };
       jobs.set(id, job);

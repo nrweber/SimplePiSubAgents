@@ -4,8 +4,9 @@
 
 - Replace role-based delegation with two tools: `subagent_start` and `subagent_result`.
 - Run generic subagents in parallel in the parent's workspace with its configured tools and skills. Each gets a fresh conversation and cannot spawn subagents.
-- Collect results on demand with an optional bounded wait. Remove automatic follow-ups, the inspector, dependency scheduling, and job/session storage.
-- Stop workers and forget all jobs when the parent session ends or reloads. Existing job files from older versions are not migrated or deleted.
+- Collect results on demand with an optional bounded wait. Remove automatic follow-ups, dependency scheduling, and persistent job/session storage.
+- Use `/subagents` to open a read-only live transcript of a running or finished job, with short tool results inline and longer results expandable.
+- Stop workers and forget all jobs and transcripts when the parent session ends or reloads. Existing job files from older versions are not migrated or deleted.
 
 ## 0.1.0
 

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { getPackageDir, parseArgs, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { RpcWorker, type WorkerSpec } from "./workers/rpc.ts";
+import { RpcWorker, type RecordValue, type WorkerSpec } from "./workers/rpc.ts";
 
 export type Outcome = { status: "completed" | "failed"; text: string };
 const launchCwd = process.cwd();
@@ -59,7 +59,7 @@ function invocation(): { command: string; args: string[] } {
   return { command: "pi", args: [] };
 }
 
-export async function runSubagent(spec: WorkerSpec, task: string, signal: AbortSignal): Promise<Outcome> {
+export async function runSubagent(spec: WorkerSpec, task: string, signal: AbortSignal, observe?: (event: RecordValue) => void): Promise<Outcome> {
   let outcome: Outcome | undefined;
   let resolveDone!: (outcome: Outcome) => void;
   const done = new Promise<Outcome>(resolve => { resolveDone = resolve; });
@@ -76,6 +76,7 @@ export async function runSubagent(spec: WorkerSpec, task: string, signal: AbortS
   let prompting = false;
   const worker = new RpcWorker(spec, event => {
     if (outcome) return;
+    if (prompting) observe?.(event);
     if (event.type === "extension_ui_request" && ["select", "confirm", "input", "editor"].includes(event.method)) {
       // Don't hang or approve requests that need a user decision.
       fail(`requested interactive input (${event.title ?? event.method})`);

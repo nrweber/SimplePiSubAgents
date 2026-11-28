@@ -23,7 +23,15 @@ The extension adds two tools for the main agent:
 
 Subagents use the same workspace, active tool selection, and Pi skill and extension configuration, including explicit CLI resource paths. The delegation tools are only available to the main agent. Workers don't copy the parent's conversation or another extension's in-memory state; tools that need interactive prompts aren't usable by the headless workers. Each subagent can edit the same files as the main agent, so give concurrent writers non-overlapping work.
 
-Results are available only on request. The extension doesn't save jobs or child transcripts. Exiting, switching sessions, or reloading stops running subagents and discards job IDs. Collected results appear in the parent conversation like any other tool result, and edits to the workspace remain.
+### Watch a subagent
+
+In interactive Pi, run `/subagents` and pick a job by task summary and status. Running jobs appear first; completed and failed jobs can be reopened. The read-only viewer starts at the beginning of the transcript and shows streamed replies, tool calls, and partial and final tool results. Short results show inline; longer output starts collapsed. Images are indicated by a placeholder.
+
+- **↑/↓**, **Page Up/Down**, and **Home** let you browse without being pulled away by new output. Press **End** to follow the latest output. If the transcript already fits when you open a running job, it follows automatically.
+- **Tab** and **Shift+Tab** jump between tools with collapsed details. **Enter** expands or collapses the marked tool's details.
+- **Esc** returns to the main conversation without interrupting the subagent.
+
+Transcripts are kept in memory for the current Pi session, not saved to disk or added to the parent conversation. Exiting, switching sessions, or reloading stops running subagents and discards transcripts and job IDs. The main agent still collects final results on request with `subagent_result`; those results appear in the parent conversation like any other tool result. Edits to the workspace remain.
 
 ## Development
 
